@@ -1,0 +1,87 @@
+name: Compilar Lubrificação App
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: beevelop/cordova:latest
+
+    steps:
+      - name: 🛠️ Preparar Projeto
+        run: |
+          # 1. Criação do projeto
+          cordova create lubrificacao com.lubrificacao.app Lubrificacao
+          cd lubrificacao
+          
+          # 2. Instalação de plugins
+          cordova plugin add cordova-sqlite-storage
+          cordova platform add android@13.0.0
+          
+          # 3. Criação da estrutura de pastas para o JS
+          mkdir -p www/js
+
+      - name: 📝 Criar arquivos da Interface
+        run: |
+          # Criar index.html
+          cat << 'EOF' > lubrificacao/www/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Gestão de Lubrificação</title>
+          </head>
+          <body>
+              <div id="login-screen">
+                  <h2>Acesso Corporativo</h2>
+                  <input type="text" id="empresa" placeholder="Nome da Empresa">
+                  <input type="password" id="senha" placeholder="Login/Senha">
+                  <button onclick="autenticar()">Entrar</button>
+              </div>
+              <div id="app-screen" style="display:none;">
+                  <h2>Frota e Lubrificação</h2>
+                  <button onclick="novoServico()">Novo Registro</button>
+                  <div id="lista-servicos"></div>
+              </div>
+              <script src="cordova.js"></script>
+              <script src="js/index.js"></script>
+          </body>
+          </html>
+          EOF
+
+          # Criar index.js
+          cat << 'EOF' > lubrificacao/www/js/index.js
+          document.addEventListener('deviceready', onDeviceReady, false);
+          function onDeviceReady() {
+              if (window.sqlitePlugin) {
+                  iniciarBanco();
+              } else {
+                  console.log("SQLite plugin não encontrado.");
+              }
+          }
+          function iniciarBanco() {
+              var db = window.sqlitePlugin.openDatabase({name: 'lubrificacao.db', location: 'default'});
+              db.transaction(function(tx) {
+                  tx.executeSql('CREATE TABLE IF NOT EXISTS empresas (id INTEGER PRIMARY KEY, nome TEXT, senha TEXT)');
+                  tx.executeSql('CREATE TABLE IF NOT EXISTS frota (id INTEGER PRIMARY KEY, empresa_id INTEGER, numero_frota TEXT)');
+              });
+          }
+          function autenticar() {
+              document.getElementById('login-screen').style.display = 'none';
+              document.getElementById('app-screen').style.display = 'block';
+          }
+          EOF
+
+      - name: 🚀 Compilar
+        run: |
+          cd lubrificacao
+          cordova prepare android
+          cordova build android -- --no-daemon
+
+      - name: 📥 Baixar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: App-Lubrificacao
+          path: lubrificacao/platforms/android/app/build/outputs/apk/debug/app-debug.apk
